@@ -148,8 +148,9 @@ def ledoit_wolf(X):
 
 def sector_group(sectors):
     """Avanza's ``sectors`` list (or its JSON string, as in a snapshot) ->
-    the middle level's name, falling back to the deepest level present.
-    None when there is no sector data."""
+    the top level's name ("Hälsovård", "Finans"). Avanza lists the levels
+    narrowest first, so that is the last one present. None when there is no
+    sector data."""
     if isinstance(sectors, str):
         try:
             sectors = json.loads(sectors)
@@ -161,7 +162,7 @@ def sector_group(sectors):
              if isinstance(s, dict) and s.get("sectorName")]
     if not names:
         return None
-    return names[1] if len(names) > 1 else names[0]
+    return names[-1]
 
 
 def _group_constraints(groups, cap, sector_cap):

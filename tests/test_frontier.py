@@ -457,13 +457,13 @@ def test_drag_moves_max_sharpe_but_never_min_variance():
 from analyzer.frontier import sector_group
 
 
-def test_sector_group_reads_middle_level_from_list_or_json():
+def test_sector_group_reads_top_level_from_list_or_json():
     lvls = [{"sectorId": "99", "sectorName": "Bioteknik"},
             {"sectorId": "17", "sectorName": "Bioteknik & Läkemedel"},
             {"sectorId": "15", "sectorName": "Hälsovård"}]
-    assert sector_group(lvls) == "Bioteknik & Läkemedel"
+    assert sector_group(lvls) == "Hälsovård"
     import json
-    assert sector_group(json.dumps(lvls)) == "Bioteknik & Läkemedel"
+    assert sector_group(json.dumps(lvls)) == "Hälsovård"
     assert sector_group([{"sectorName": "Bank"}]) == "Bank"
     assert sector_group(None) is None
     assert sector_group("not json") is None

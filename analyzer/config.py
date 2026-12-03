@@ -150,12 +150,14 @@ CORE_ACCOUNT = "Fonder"
 CORE_MIX = {"878733": 0.50, "693833": 0.25, "1041067": 0.25}
 CORE_LABEL = "50% Avanza Global + 25% Aktiespararna Direktavkastning + 25% Avanza Europa"
 SATELLITE_SHARE = 0.30
-# Most of the satellite any one industry group may hold, in both A and B.
-# Group = the middle of Avanza's three sector levels (e.g. "Bioteknik &
-# Läkemedel", "Bank"): fine enough to keep pharma apart from medtech. The
-# weekly covariance sees a shared-shock risk (drug pricing, a patent cliff)
-# only if it happened inside the lookback, so it is capped explicitly.
-SECTOR_CAP = 0.30
+# Most of the satellite any one sector may hold, in both A and B. Sector =
+# the top of Avanza's three levels (8 in the universe: "Hälsovård", "Finans",
+# "Industri", ...), so pharma and medtech share one allowance. The weekly
+# covariance sees a shared-shock risk (drug pricing, a patent cliff) only if
+# it happened inside the lookback, so it is capped explicitly. At 20% the
+# satellite needs at least 5 sectors; a one-stock sector holds at most the
+# 15% stock cap.
+SECTOR_CAP = 0.20
 
 # Withholding tax lost on an ISK, as a fraction of the dividend, by the
 # issuer's domicile (ISIN prefix). On an ISK foreign withholding can be
