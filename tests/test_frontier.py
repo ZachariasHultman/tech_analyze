@@ -519,3 +519,50 @@ def test_live_loop_can_reach_frontier():
     # The live loop calls frontier.sector_group per ticker; it once only
     # existed as a local import inside _portfolio_section and crashed the Pi.
     assert main_mod.frontier is frontier
+
+
+# --- core terms are not shrunk toward the stocks ------------------------------
+
+from analyzer.frontier import core_covariance
+
+
+def _core_and_stocks(seed=21, weeks=260):
+    rng = np.random.default_rng(seed)
+    core = rng.normal(0, 0.02, weeks)                       # ~14% / yr
+    twin = core + rng.normal(0, 0.003, weeks)               # moves like the core
+    wild = [rng.normal(0, 0.06, weeks) for _ in range(5)]   # ~43% / yr, own noise
+    return np.column_stack([twin, *wild, core]), core
+
+
+def test_core_variance_and_covariances_come_from_the_sample():
+    X, core = _core_and_stocks()
+    S, c, v_c, delta, scaled = core_covariance(X)
+    Xc = X - X.mean(axis=0)
+    assert delta > 0
+    assert v_c == pytest.approx(np.var(core))               # not pulled toward the stocks
+    assert c[0] == pytest.approx(Xc[:, 0] @ Xc[:, -1] / len(X))
+    assert scaled == 1.0
+    stocks_only, _ = frontier.ledoit_wolf(X[:, :-1])
+    assert np.allclose(S, stocks_only)                      # stock block unchanged in kind
+
+
+def test_min_variance_avoids_a_stock_that_moves_like_the_core():
+    X, _ = _core_and_stocks()
+    S, c, v_c, _, _ = core_covariance(X)
+    w_total = frontier._solve(S, 1.0, core=(c, v_c, 0.7, 0.3))
+    w_alone = frontier._solve(S, 1.0)
+    # Alone, the calm twin is the obvious min-variance pick; next to the core
+    # it only doubles the funds' risk, so its weight must drop.
+    assert w_alone[0] > 0.4
+    assert w_total[0] < 0.05
+
+
+def test_inconsistent_core_terms_are_scaled_to_stay_psd():
+    rng = np.random.default_rng(5)
+    core = rng.normal(0, 0.02, 30)
+    # Few weeks, many near-copies: heavy shrinkage of S vs raw c breaks PSD.
+    X = np.column_stack([core + rng.normal(0, 0.001, 30) for _ in range(40)] + [core])
+    S, c, v_c, _, scaled = core_covariance(X)
+    assert scaled < 1.0
+    full = np.block([[S, c[:, None]], [c[None, :], np.array([[v_c]])]])
+    assert np.linalg.eigvalsh(full).min() > -1e-12

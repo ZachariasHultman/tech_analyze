@@ -44,8 +44,8 @@ from analyzer.benchmarks import load_benchmarks, load_core, window_return
 from analyzer.config import CORE_MIX, SATELLITE_SHARE, SLEEVE_GATE_MIN
 from analyzer.summary_manager import one_per_company
 from analyzer.frontier import (
-    CORE_KEY, WEIGHT_CAP, _solve, common_weekly_returns, grinold_alpha, ledoit_wolf,
-    sector_group,
+    CORE_KEY, WEIGHT_CAP, _solve, common_weekly_returns, core_covariance,
+    grinold_alpha, ledoit_wolf, sector_group,
 )
 
 TARGET = "fwd_excess_return_1y"   # total return, SEK, demeaned within year
@@ -222,10 +222,8 @@ def _core_aware_weights(hist, kept, core_close, decision, lookback, alpha_src, c
     rets, _ = common_weekly_returns({**{k: hist[k] for k in kept}, CORE_KEY: c})
     if CORE_KEY not in rets.columns or any(k not in rets.columns for k in kept):
         return {}
-    S_full, _ = ledoit_wolf(rets[kept + [CORE_KEY]].to_numpy())
-    n = len(kept)
-    S = S_full[:n, :n]
-    core = (S_full[:n, n], float(S_full[n, n]), 1.0 - SATELLITE_SHARE, SATELLITE_SHARE)
+    S, c_core, v_core, _, _ = core_covariance(rets[kept + [CORE_KEY]].to_numpy())
+    core = (c_core, v_core, 1.0 - SATELLITE_SHARE, SATELLITE_SHARE)
     out = {"minvar_core": _solve(S, cap, core=core, groups=groups)}
     alpha = grinold_alpha(alpha_src, np.sqrt(np.diag(S) * WEEKS_PER_YEAR), kept)
     if alpha is not None and np.any(alpha > 0):

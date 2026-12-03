@@ -146,6 +146,35 @@ def ledoit_wolf(X):
     return delta * F + (1 - delta) * S, delta
 
 
+def core_covariance(X):
+    """Stock covariance plus the core's terms, from weekly returns whose last
+    column is the core: ``(S, c, v_c, delta, scaled)``.
+
+    Only the stock block is shrunk. Shrinking toward a scaled identity pulls
+    every variance toward the average and every covariance toward zero, so
+    with the core inside the matrix a ~14%-vol fund mix was read as ~29% and
+    every stock's covariance with it was cut by the shrinkage weight (0.55
+    live) -- min-variance saw only half of how much a stock moves with the
+    funds it is meant to diversify. The core is one well-diversified series,
+    so its variance and its covariance with each stock are taken straight from
+    the sample. If that combination is not positive semi-definite
+    (``c' S^-1 c > v_c``), ``c`` is scaled down just enough to make it so and
+    ``scaled`` reports the factor (1.0 when untouched).
+    """
+    X = np.asarray(X, dtype=float)
+    S, delta = ledoit_wolf(X[:, :-1])
+    Xc = X - X.mean(axis=0)
+    t = Xc.shape[0]
+    c = Xc[:, :-1].T @ Xc[:, -1] / t
+    v_c = float(Xc[:, -1] @ Xc[:, -1] / t)
+    q = float(c @ np.linalg.solve(S, c))
+    scaled = 1.0
+    if q > v_c > 0:
+        scaled = float(np.sqrt(v_c / q) * 0.999)
+        c = c * scaled
+    return S, c, v_c, delta, scaled
+
+
 def sector_group(sectors):
     """Avanza's ``sectors`` list (or its JSON string, as in a snapshot) ->
     the top level's name ("Hälsovård", "Finans"). Avanza lists the levels
@@ -310,9 +339,14 @@ def build_portfolios(price_hist, currencies, blend, names, rates, cap=WEIGHT_CAP
     kept = [c for c in rets.columns if c != CORE_KEY]
     if len(kept) < 2:
         return None
-    S_full, delta = ledoit_wolf(rets[kept + ([CORE_KEY] if has_core else [])].to_numpy())
-    n = len(kept)
-    S = S_full[:n, :n]
+    if has_core:
+        S, c_core, v_core, delta, scaled = core_covariance(
+            rets[kept + [CORE_KEY]].to_numpy())
+        if scaled < 1.0:
+            core_note = (f"core covariances scaled by {scaled:.2f} to keep the "
+                         "risk model consistent")
+    else:
+        S, delta = ledoit_wolf(rets[kept].to_numpy())
     sigma = np.sqrt(np.diag(S) * WEEKS_PER_YEAR)
     alpha = grinold_alpha(blend, sigma, kept)
     if alpha is not None and tax_drag is not None:
@@ -321,8 +355,7 @@ def build_portfolios(price_hist, currencies, blend, names, rates, cap=WEIGHT_CAP
         alpha = alpha - tax_drag.reindex(kept).fillna(0.0).to_numpy()
     core = None
     if has_core and satellite_share < 1.0:
-        core = (S_full[:n, n], float(S_full[n, n]), 1.0 - satellite_share,
-                satellite_share)
+        core = (c_core, v_core, 1.0 - satellite_share, satellite_share)
 
     groups = [sectors.get(k) for k in kept] if sectors else None
     w_mv = _solve(S, cap, core=core, groups=groups, sector_cap=sector_cap)
